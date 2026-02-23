@@ -1,78 +1,86 @@
 ﻿using System;
-using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Media;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace WpfApp1
 {
     public partial class MainWindow : Window
     {
-        
-        private HardwareEngine _engine = new HardwareEngine();
         private DispatcherTimer _timer = new DispatcherTimer();
 
         public MainWindow()
         {
             InitializeComponent();
-
-            
             _timer.Interval = TimeSpan.FromSeconds(1);
-            _timer.Tick += (s, e) => UpdateUI();
+            _timer.Tick += UpdateDashboard;
             _timer.Start();
-
-            
-            this.Closing += (s, e) => _engine.Dispose();
         }
 
-        
-        private void BtnRefresh_Click(object sender, RoutedEventArgs e)
+        private async void UpdateDashboard(object? sender, EventArgs e) // Dodan upitnik na object?
         {
-            UpdateUI();
+            TxtCpuTemp.Text = "CPU: " + PocetnaManager.GetCpuTemp();
+            TxtRamUsage.Text = "RAM: " + PocetnaManager.GetRamUsage();
+            TxtUptime.Text = "Uptime: " + PocetnaManager.GetSystemUptime();
+            TxtSystemHealth.Text = PocetnaManager.GetSystemHealthStatus();
+
+            if (PanelTools.Visibility == Visibility.Visible)
+                SoundBar.Value = AlatiManager.GetSystemVolumeLevel();
+
+            if (PanelOptimizer.Visibility == Visibility.Visible)
+                TxtNetLatency.Text = "Ping: " + await Task.Run(() => OptimizerManager.GetNetworkLatency());
         }
 
-        
-        private void UpdateUI()
+        // NAVIGACIJA - Popravljeni StackPanel tipovi
+        private void Nav_Monitor(object sender, RoutedEventArgs e) => ShowPanel(PanelMonitor);
+        private void Nav_Cleaner(object sender, RoutedEventArgs e) => ShowPanel(PanelCleaner);
+        private void Nav_Optimizer(object sender, RoutedEventArgs e) => ShowPanel(PanelOptimizer);
+        private void Nav_Hardware(object sender, RoutedEventArgs e) { ShowPanel(PanelHardware); LoadHardwareData(); }
+        private void Nav_Security(object sender, RoutedEventArgs e) { ShowPanel(PanelSecurity); LoadSecurityData(); }
+        private void Nav_Tools(object sender, RoutedEventArgs e) { ShowPanel(PanelTools); LoadToolsData(); }
+
+        private void ShowPanel(StackPanel p)
         {
-            try
-            {
-                
-                string cpuData = _engine.GetCpuTemp();
-                string ramData = _engine.GetRamUsage();
-                string gpuData = _engine.GetGpuInfo();
-                string diskData = _engine.GetDiskLoad();
-
-                
-                TxtCpuTemp.Text = cpuData;
-                UpdateCpuVisuals(cpuData);
-
-                
-                if (TxtRamUsage != null) TxtRamUsage.Text = ramData;
-                if (TxtGpuInfo != null) TxtGpuInfo.Text = gpuData;
-                if (TxtDiskLoad != null) TxtDiskLoad.Text = diskData;
-            }
-            catch (Exception ex)
-            {
-                
-                TxtCpuTemp.Text = "Err";
-            }
+            PanelMonitor.Visibility = PanelCleaner.Visibility = PanelOptimizer.Visibility =
+            PanelHardware.Visibility = PanelSecurity.Visibility = PanelTools.Visibility = Visibility.Collapsed;
+            p.Visibility = Visibility.Visible;
         }
 
-        private void UpdateCpuVisuals(string cpuData)
+        // AKCIJE
+        private void BtnClean_Click(object sender, RoutedEventArgs e)
         {
-            
-            string numericPart = cpuData.Replace("°C", "").Trim();
+            TxtCleanResult.Text = "Saved: " + CleanerManager.RunFullCleanup();
+            TxtLargeFiles.Text = "Top Files:\n" + string.Join("\n", CleanerManager.GetLargeFiles("C:\\", 100));
+        }
 
-            if (float.TryParse(numericPart, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float temp))
-            {
-                // Update the Progress Bar
-                ProgCpuTemp.Value = temp;
+        private void GameMode_Toggle(object sender, RoutedEventArgs e) => OptimizerManager.SetGameMode(ChkGameMode.IsChecked == true);
 
-                
-                if (temp > 80) TxtCpuTemp.Foreground = Brushes.Red;
-                else if (temp > 65) TxtCpuTemp.Foreground = Brushes.Orange;
-                else TxtCpuTemp.Foreground = (Brush)new BrushConverter().ConvertFrom("#409EFF");
-            }
+        private void BtnFlushDNS_Click(object sender, RoutedEventArgs e)
+        {
+            OptimizerManager.OptimizeNetwork();
+            MessageBox.Show("Network Optimized!");
+        }
+
+        private void LoadHardwareData()
+        {
+            TxtHardwareSpecs.Text = $"{DijagnostikaManager.GetMotherboardSpecs()}\n{DijagnostikaManager.GetBiosDetails()}\n{DijagnostikaManager.GetRamConfiguration()}\n\n{string.Join("\n", DijagnostikaManager.GetDiskSmartReport())}";
+            TxtBatteryHealth.Text = "Battery: " + DijagnostikaManager.GetBatteryReport();
+        }
+
+        private void LoadSecurityData() => TxtSecurityStatus.Text = SigurnostManager.GetSecuritySummary();
+
+        private void BtnPrivacy_Click(object sender, RoutedEventArgs e) => SigurnostManager.DisableTelemetry();
+
+        private void BtnKillSwitch_Click(object sender, RoutedEventArgs e) => SigurnostManager.KillByProcessName("Cortana");
+
+        private async void LoadToolsData() => TxtPublicIP.Text = "Public IP: " + await AlatiManager.GetPublicIpAsync();
+
+        private void BtnStress_Click(object sender, RoutedEventArgs e) => AlatiManager.StartStressTest(30);
+
+        private void BtnSetTimer_Click(object sender, RoutedEventArgs e)
+        {
+            if (int.TryParse(TxtShutdownMin.Text, out int m)) AlatiManager.SetShutdown(m);
         }
     }
 }

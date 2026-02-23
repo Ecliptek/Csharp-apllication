@@ -1,117 +1,114 @@
-﻿using System;
-using System.Linq;
+﻿using LibreHardwareMonitor.Hardware;
+using System;
 using System.Collections.Generic;
-using LibreHardwareMonitor.Hardware;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
 
-public class HardwareEngine : IDisposable
+namespace WpfApp1 
 {
-    private readonly Computer _computer;
-
-    public HardwareEngine()
+    public class HardwareEngine : IDisposable
     {
-        _computer = new Computer
-        {
-            IsCpuEnabled = true,
-            IsGpuEnabled = true,
-            IsMemoryEnabled = true,
-            IsStorageEnabled = true,
-            IsMotherboardEnabled = true 
-        };
+        
+        public static HardwareEngine Instance { get; } = new HardwareEngine();
 
-        try
-        {
-            _computer.Open();
-            
-            Thread.Sleep(200);
-        }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show("Driver Load Failed: Run as Admin! \n" + ex.Message);
-        }
-    }
+        private readonly Computer _computer;
 
-    public string GetCpuTemp()
-    {
-        System.Threading.Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
-        try
+        public HardwareEngine()
         {
-            foreach (var hardware in _computer.Hardware)
+            _computer = new Computer { IsCpuEnabled = true, IsMemoryEnabled = true };
+            try
             {
-                if (hardware.HardwareType == HardwareType.Cpu)
-                {
-                    hardware.Update(); 
-
-                    
-                    var sensors = hardware.Sensors
-                        .Where(s => s.SensorType == SensorType.Temperature)
-                        .ToList();
-
-                    
-                    if (sensors.All(s => s.Value == 0 || s.Value == null))
-                    {
-                        hardware.Update();
-                    }
-
-                    
-                    var mainSensor = sensors.FirstOrDefault(s => s.Name.Contains("Tctl"))
-                                  ?? sensors.FirstOrDefault(s => s.Name.Contains("Package"))
-                                  ?? sensors.FirstOrDefault(s => s.Name.Contains("Core"));
-
-                    if (mainSensor?.Value > 0)
-                    {
-                        return $"{mainSensor.Value:F1}°C";
-                    }
-
-                   
-                    var fallback = sensors.FirstOrDefault(s => s.Value > 0);
-                    if (fallback != null) return $"{fallback.Value:F1}°C";
-                }
+                _computer.Open();
+            }
+            catch (Exception ex)
+            {
+                // Ovo će spriječiti da se cijela aplikacija sruši ako driver ne učita
+                Debug.WriteLine("Driver error: " + ex.Message);
             }
         }
-        catch { return "Err: Update"; }
 
-        return "0.0°C"; 
-    }
-
-    public string GetRamUsage()
-    {
-        foreach (var hardware in _computer.Hardware.Where(h => h.HardwareType == HardwareType.Memory))
+        public string GetCpuTemp()
         {
-            hardware.Update();
-            var used = hardware.Sensors.FirstOrDefault(s => s.Name == "Memory Used");
-            if (used?.Value != null) return $"{used.Value:F1} GB";
+            
+            System.Threading.Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+            try
+            {
+                foreach (var hardware in _computer.Hardware)
+                {
+                    if (hardware.HardwareType == HardwareType.Cpu)
+                    {
+                        hardware.Update();
+
+                        var sensors = hardware.Sensors
+                            .Where(s => s.SensorType == SensorType.Temperature)
+                            .ToList();
+
+                        if (sensors.Count == 0 || sensors.All(s => s.Value == 0 || s.Value == null))
+                        {
+                            hardware.Update();
+                        }
+
+                        
+                        var mainSensor = sensors.FirstOrDefault(s => s.Name.Contains("Tctl"))
+                                      ?? sensors.FirstOrDefault(s => s.Name.Contains("Package"))
+                                      ?? sensors.FirstOrDefault(s => s.Name.Contains("Core"));
+
+                        if (mainSensor?.Value > 0)
+                        {
+                            return $"{mainSensor.Value:F1}°C";
+                        }
+
+                        var fallback = sensors.FirstOrDefault(s => s.Value > 0);
+                        if (fallback != null) return $"{fallback.Value:F1}°C";
+                    }
+                }
+            }
+            catch { return "Err: Update"; }
+
+            return "0.0°C";
         }
-        return "N/A";
-    }
 
-    public string GetGpuInfo()
-    {
-        var gpu = _computer.Hardware.FirstOrDefault(h =>
-            h.HardwareType == HardwareType.GpuNvidia || h.HardwareType == HardwareType.GpuAmd);
-
-        if (gpu != null)
+        public string GetRamUsage()
         {
-            gpu.Update();
-            var temp = gpu.Sensors.FirstOrDefault(s => s.SensorType == SensorType.Temperature);
-            return temp != null ? $"{temp.Value:F0}°C" : "Detecting...";
+            foreach (var hardware in _computer.Hardware.Where(h => h.HardwareType == HardwareType.Memory))
+            {
+                hardware.Update();
+                var used = hardware.Sensors.FirstOrDefault(s => s.Name == "Memory Used");
+                if (used?.Value != null) return $"{used.Value:F1} GB";
+            }
+            return "N/A";
         }
-        return "Integrated";
-    }
 
-    public string GetDiskLoad()
-    {
-        var drive = _computer.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.Storage);
-        if (drive != null)
+        public string GetGpuInfo()
         {
-            drive.Update();
-            var load = drive.Sensors.FirstOrDefault(s => s.SensorType == SensorType.Load);
-            return load != null ? $"{load.Value:F0}%" : "Idle";
-        }
-        return "0%";
-    }
+            var gpu = _computer.Hardware.FirstOrDefault(h =>
+                h.HardwareType == HardwareType.GpuNvidia || h.HardwareType == HardwareType.GpuAmd);
 
-    public void Dispose()
-    {
-        _computer.Close();
+            if (gpu != null)
+            {
+                gpu.Update();
+                var temp = gpu.Sensors.FirstOrDefault(s => s.SensorType == SensorType.Temperature);
+                return temp != null ? $"{temp.Value:F0}°C" : "Detecting...";
+            }
+            return "Integrated";
+        }
+
+        public string GetDiskLoad()
+        {
+            var drive = _computer.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.Storage);
+            if (drive != null)
+            {
+                drive.Update();
+                var load = drive.Sensors.FirstOrDefault(s => s.SensorType == SensorType.Load);
+                return load != null ? $"{load.Value:F0}%" : "Idle";
+            }
+            return "0%";
+        }
+
+        public void Dispose()
+        {
+            _computer.Close();
+        }
     }
 }
